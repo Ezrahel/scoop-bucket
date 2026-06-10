@@ -1,0 +1,63 @@
+name: Update Manifest
+
+on:
+  repository_dispatch:
+    types: [update-manifest]
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get version
+        id: version
+        run: |
+          VERSION="${{ github.event.client_payload.version }}"
+          VERSION="${VERSION#v}"
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+      - name: Download and hash asset
+        run: |
+          VERSION=${{ steps.version.outputs.version }}
+          curl -sL "https://github.com/astroroute-tunnel/astroroute/releases/download/v${VERSION}/astroroute-win-x64.zip" -o win-x64.zip
+          echo "SHA_WIN=$(sha256sum win-x64.zip | cut -d' ' -f1)" >> $GITHUB_ENV
+
+      - name: Update manifest
+        run: |
+          VERSION=${{ steps.version.outputs.version }}
+          
+          cat > outray.json << EOF
+          {
+            "version": "${VERSION}",
+            "description": "Expose your local server to the internet",
+            "homepage": "https://github.com/astroroute-tunnel/astroroute",
+            "license": "MIT",
+            "architecture": {
+              "64bit": {
+                "url": "https://github.com/astroroute-tunnel/astroroute/releases/download/v${VERSION}/astroroute-win-x64.zip",
+                "hash": "${SHA_WIN}"
+              }
+            },
+            "bin": "astroroute.exe",
+            "checkver": "github",
+            "autoupdate": {
+              "architecture": {
+                "64bit": {
+                  "url": "https://github.com/astroroute-tunnel/astroroute/releases/download/v\$version/astroroute-win-x64.zip"
+                }
+              }
+            }
+          }
+          EOF
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add outray.json
+          git commit -m "Update astroroute to ${{ steps.version.outputs.version }}"
+          git push
